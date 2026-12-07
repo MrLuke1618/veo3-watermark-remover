@@ -9,7 +9,6 @@ import { createDefaultROI } from './utils/presets';
 import { ImageInpaintingEngine } from './services/imageInpainting';
 import { FFmpegEngine } from './services/ffmpegEngine';
 import { AIParameterTuner, AIAnalysisResult } from './services/aiParameterTuner';
-import { Navbar } from './components/Navbar';
 import { DropZone } from './components/DropZone';
 import { ROISelectorCanvas } from './components/ROISelectorCanvas';
 import { SplitScreenPreview } from './components/SplitScreenPreview';
@@ -19,8 +18,9 @@ import { TechGuideModal } from './components/TechGuideModal';
 import { ExportSourceModal } from './components/ExportSourceModal';
 import { LogTerminalModal } from './components/LogTerminalModal';
 import { ResetConfirmModal } from './components/ResetConfirmModal';
+import { EcosystemHudShell } from './components/hud/EcosystemHudShell';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
-import { Youtube, Github } from 'lucide-react';
+import { Eraser } from 'lucide-react';
 import JSZip from 'jszip';
 
 export default function App() {
@@ -582,81 +582,124 @@ export default function App() {
 
   const currentYear = new Date().getFullYear();
 
+  const headerCenter = (
+    <div className="flex items-center gap-1.5 rounded-xl border border-[#1E293B] bg-[#05070B] p-1">
+      <span className="px-2.5 py-1 rounded-lg text-xs font-mono font-bold text-[#2DD4BF] bg-[#2DD4BF]/15 border border-[#2DD4BF]/40 inline-flex items-center gap-1.5">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#2DD4BF] animate-pulse" />
+        Queue ({items.length})
+      </span>
+      <button
+        type="button"
+        onClick={() => setIsLogsOpen(true)}
+        data-guide="Open the client-side FFmpeg and Inpainting Engine terminal log."
+        className="px-2.5 py-1 rounded-lg text-xs font-bold text-[#CBD5E1] hover:text-white hover:bg-[#131B2E] transition"
+      >
+        Logs
+      </button>
+      <button
+        type="button"
+        onClick={() => setIsExportOpen(true)}
+        disabled={items.length === 0}
+        data-guide="Open the batch export modal to process or package all queued media files."
+        className="px-2.5 py-1 rounded-lg text-xs font-bold text-[#CBD5E1] hover:text-white hover:bg-[#131B2E] disabled:opacity-40 transition"
+      >
+        Batch Export
+      </button>
+      <button
+        type="button"
+        onClick={() => setIsResetConfirmOpen(true)}
+        disabled={items.length === 0 || isProcessingAny}
+        data-guide="Clear all loaded media and reset the workspace back to the dropzone."
+        className="px-2.5 py-1 rounded-lg text-xs font-bold text-rose-300 hover:bg-rose-500/15 disabled:opacity-40 transition"
+      >
+        Start Over
+      </button>
+    </div>
+  );
+
+  const headerRight = (
+    <button
+      type="button"
+      onClick={() => setIsGuideOpen(true)}
+      data-guide="Open the technical guide explaining ROI selection, inpainting modes, and keyboard shortcuts."
+      className="min-h-[34px] px-2.5 rounded-lg border border-[#1E293B] bg-[#05070B] hover:border-[#2DD4BF]/60 text-xs font-semibold text-[#CBD5E1] hover:text-white transition"
+    >
+      Guide
+    </button>
+  );
+
   return (
-    <div className="min-h-screen bg-[#050505] text-[#E0E0E0] flex flex-col selection:bg-[#FF5D22] selection:text-white">
-      {/* Top Navigation */}
-      <Navbar
-        queueCount={items.length}
-        hasItems={items.length > 0}
-        onStartOver={() => setIsResetConfirmOpen(true)}
-        onOpenGuide={() => setIsGuideOpen(true)}
-        onOpenExportModal={() => setIsExportOpen(true)}
-        onOpenLogs={() => setIsLogsOpen(true)}
-        isProcessing={isProcessingAny}
-      />
-
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-        {/* If no media loaded, show rich Dropzone */}
+    <>
+      <EcosystemHudShell
+        title="Veo3 Watermark Remover"
+        wing="creator-lab"
+        watermarkText={`2025-${currentYear} Developed by MrLuke1618.`}
+        badgeIcon={<Eraser className="w-3.5 h-3.5" />}
+        headerCenter={headerCenter}
+        headerRight={headerRight}
+        defaultGuide="Drop a video or image (or load a built-in demo clip), drag the ROI box over the watermark, and clean frames 100% locally."
+      >
         {items.length === 0 ? (
-          <div className="max-w-3xl mx-auto py-6">
-            <DropZone
-              onFilesSelected={handleFilesSelected}
-              isGeneratingSample={isGeneratingSample}
-              setIsGeneratingSample={setIsGeneratingSample}
-            />
-          </div>
-        ) : (
-          /* Active Media Workspace */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left/Main Column: Stage (ROI Selector OR Split-Screen Result) & Queue Manager */}
-            <div className="lg:col-span-8 flex flex-col space-y-5">
-              {activeItem && (
-                <>
-                  {activeItem.status === 'completed' && activeItem.processedUrl ? (
-                    <SplitScreenPreview
-                      item={activeItem}
-                      onDownload={handleDownloadItem}
-                      onStartOver={() => setIsResetConfirmOpen(true)}
-                    />
-                  ) : (
-                    <ROISelectorCanvas
-                      mediaType={activeItem.type}
-                      mediaUrl={activeItem.originalUrl}
-                      nativeWidth={activeItem.width}
-                      nativeHeight={activeItem.height}
-                      roi={activeItem.roi}
-                      onROIChange={handleROIChange}
-                      videoDuration={activeItem.duration}
-                      onAutoTune={() => runAIAutoTune()}
-                      isAnalyzing={isAnalyzingAI}
-                    />
-                  )}
-                </>
-              )}
-
-              {/* Comprehensive Queue Manager */}
-              <QueueManager
-                items={items}
-                activeId={activeItemId}
-                undoStack={undoStack}
-                onSelectItem={(id) => setActiveItemId(id)}
-                onRemoveItem={handleRemoveItem}
-                onClearAll={handleClearAll}
-                onProcessItem={processSingleItem}
-                onProcessAll={handleProcessAll}
-                onDownloadItem={handleDownloadItem}
-                onDownloadAllZip={handleDownloadAllZip}
+          <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
+            <div className="w-full max-w-3xl">
+              <DropZone
                 onFilesSelected={handleFilesSelected}
-                onUndoLast={handleUndoLast}
-                onUndoSpecific={handleUndoSpecific}
-                onRevertItem={handleRevertItem}
-                isProcessingAny={isProcessingAny}
+                isGeneratingSample={isGeneratingSample}
+                setIsGeneratingSample={setIsGeneratingSample}
               />
             </div>
+          </div>
+        ) : (
+          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
+            <div className="lg:col-span-8 h-full min-h-0 flex flex-col gap-2.5 overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+                {activeItem && (
+                  <>
+                    {activeItem.status === 'completed' && activeItem.processedUrl ? (
+                      <SplitScreenPreview
+                        item={activeItem}
+                        onDownload={handleDownloadItem}
+                        onStartOver={() => setIsResetConfirmOpen(true)}
+                      />
+                    ) : (
+                      <ROISelectorCanvas
+                        mediaType={activeItem.type}
+                        mediaUrl={activeItem.originalUrl}
+                        nativeWidth={activeItem.width}
+                        nativeHeight={activeItem.height}
+                        roi={activeItem.roi}
+                        onROIChange={handleROIChange}
+                        videoDuration={activeItem.duration}
+                        onAutoTune={() => runAIAutoTune()}
+                        isAnalyzing={isAnalyzingAI}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
 
-            {/* Right Column: Algorithm Controls & Process Button */}
-            <div className="lg:col-span-4 flex flex-col space-y-4 sticky top-20">
+              <div className="shrink-0">
+                <QueueManager
+                  items={items}
+                  activeId={activeItemId}
+                  undoStack={undoStack}
+                  onSelectItem={(id) => setActiveItemId(id)}
+                  onRemoveItem={handleRemoveItem}
+                  onClearAll={handleClearAll}
+                  onProcessItem={processSingleItem}
+                  onProcessAll={handleProcessAll}
+                  onDownloadItem={handleDownloadItem}
+                  onDownloadAllZip={handleDownloadAllZip}
+                  onFilesSelected={handleFilesSelected}
+                  onUndoLast={handleUndoLast}
+                  onUndoSpecific={handleUndoSpecific}
+                  onRevertItem={handleRevertItem}
+                  isProcessingAny={isProcessingAny}
+                />
+              </div>
+            </div>
+
+            <div className="lg:col-span-4 h-full min-h-0 overflow-hidden flex flex-col">
               {activeItem && (
                 <AlgorithmSettingsPanel
                   settings={activeItem.settings}
@@ -675,64 +718,7 @@ export default function App() {
             </div>
           </div>
         )}
-      </main>
-
-      {/* Footer with Watermark & Social Media Links */}
-      <footer className="w-full border-t border-[#1A1A1A] bg-[#0A0A0A] py-6 text-xs text-[#888888]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4">
-          {/* Watermark for the app */}
-          <div className="flex items-center gap-2 text-center md:text-left">
-            <span className="text-[#CCCCCC] font-medium">
-              @{2026 >= currentYear ? '2026' : `2026-${currentYear}`}. Developed by MrLuke1618.
-            </span>
-            <span className="hidden sm:inline text-[#444444]">•</span>
-            <span className="hidden sm:inline text-[#777777]">
-              VEO3 Local Watermark Remover Pro
-            </span>
-          </div>
-
-          {/* Social Media Links */}
-          <div className="flex items-center gap-5 text-xs">
-            <a
-              href="https://www.youtube.com/@luke1618gamer/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-[#AAAAAA] hover:text-[#FF0000] transition-colors group cursor-pointer"
-              title="YouTube: @luke1618gamer"
-            >
-              <Youtube className="w-4 h-4 text-[#888888] group-hover:text-[#FF0000] transition-colors" />
-              <span>YouTube</span>
-            </a>
-
-            <a
-              href="https://www.tiktok.com/@hoangcao2704"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-[#AAAAAA] hover:text-[#25F4EE] transition-colors group cursor-pointer"
-              title="TikTok: @hoangcao2704"
-            >
-              <svg
-                className="w-3.5 h-3.5 fill-[#888888] group-hover:fill-[#25F4EE] transition-colors"
-                viewBox="0 0 24 24"
-              >
-                <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.27 1.76-.23.99-.04 2.09.6 2.89.65.84 1.74 1.27 2.8 1.15 1.09-.09 2.08-.82 2.51-1.83.27-.61.35-1.28.35-1.95V.02z" />
-              </svg>
-              <span>TikTok</span>
-            </a>
-
-            <a
-              href="https://github.com/MrLuke1618/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-[#AAAAAA] hover:text-white transition-colors group cursor-pointer"
-              title="GitHub: MrLuke1618"
-            >
-              <Github className="w-4 h-4 text-[#888888] group-hover:text-white transition-colors" />
-              <span>GitHub</span>
-            </a>
-          </div>
-        </div>
-      </footer>
+      </EcosystemHudShell>
 
       {/* Modals */}
       <TechGuideModal isOpen={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
@@ -758,6 +744,6 @@ export default function App() {
         itemCount={items.length}
         isProcessing={isProcessingAny}
       />
-    </div>
+    </>
   );
 }
